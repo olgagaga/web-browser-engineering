@@ -34,7 +34,7 @@ class URL:
         elif self.scheme == "view-source":
             self.inner = URL(url)
 
-    def request(self, headers={}):
+    def request(self, headers={}, redirects=10):
         if self.scheme == "file":
             with open(self.path, "r", encoding="utf8") as f:
                 return f.read()
@@ -82,6 +82,14 @@ class URL:
             header, value = line.split(":", 1)
             response_headers[header.casefold()] = value.strip()
 
+        if status.startswith("3") and "location" in response_headers:
+            if redirects == 0:
+                raise Exception("Too many redirects")
+            new_url = response_headers["location"]
+            if new_url.startswith("/"):
+                new_url = "{}://{}{}".format(self.scheme, self.host, new_url)
+            return URL(new_url).request(headers, redirects=redirects - 1)
+        
         assert "content-encoding" not in response_headers
 
         if response_headers.get("transfer-encoding") == "chunked":

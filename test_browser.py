@@ -1,11 +1,14 @@
 """
-Integration tests for browser.py keep-alive socket caching (Exercise 1-6).
+Integration tests for browser.py. All tests make real network requests.
 
-These tests make real network requests. They verify two things:
-  1. Socket reuse: two requests to the same host use the same socket.
-  2. Content reading: both transfer-encoding paths return correct content.
-     - example.org responds with Transfer-Encoding: chunked (no Content-Length)
-     - info.cern.ch responds with Content-Length (no Transfer-Encoding)
+  1. Socket reuse (Exercise 1-6): two requests to the same host reuse the socket.
+  2. Content reading (Exercise 1-6): chunked and Content-Length paths both work.
+     - example.org  → Transfer-Encoding: chunked, no Content-Length
+     - info.cern.ch → Content-Length, no Transfer-Encoding
+  3. Redirects (Exercise 1-7): 3xx responses are followed, relative Location
+     headers are resolved against the original host, and the redirect limit raises.
+     - httpbin.org/redirect/1   → one hop, relative Location (/get)
+     - httpbin.org/redirect/3   → three hops via relative Locations
 """
 
 import unittest
@@ -106,6 +109,50 @@ class TestContentLength(unittest.TestCase):
     def test_response_contains_html(self):
         body = browser.URL("http://info.cern.ch/").request()
         self.assertIn("<html", body.lower())
+
+
+class TestRedirects(unittest.TestCase):
+    """
+    Redirect following (Exercise 1-7).
+
+    httpbin.org/redirect/N responds with 302 and a relative Location header
+    (e.g. Location: /get), so these tests also cover relative URL resolution.
+    """
+
+    def setUp(self):
+        _close_cached_sockets()
+
+    def tearDown(self):
+        _close_cached_sockets()
+
+    def test_single_redirect_is_followed(self):
+        """A single 302 with a relative Location is followed and returns content."""
+        body = browser.URL("http://httpbin.org/redirect/1").request()
+        self.assertIsInstance(body, str)
+        self.assertGreater(len(body), 0)
+
+    def test_redirect_chain_is_followed(self):
+        """Three consecutive redirects are all followed before returning content."""
+        body = browser.URL("http://httpbin.org/redirect/3").request()
+        self.assertIsInstance(body, str)
+        self.assertGreater(len(body), 0)
+
+    def test_redirect_limit_raises(self):
+        """Raises when the allowed redirect count is exhausted."""
+        with self.assertRaises(Exception) as ctx:
+            browser.URL("http://httpbin.org/redirect/1").request(redirects=0)
+        self.assertIn("Too many redirects", str(ctx.exception))
+
+    def test_redirect_limit_allows_exact_count(self):
+        """A chain of N redirects succeeds when redirects=N."""
+        body = browser.URL("http://httpbin.org/redirect/3").request(redirects=3)
+        self.assertIsInstance(body, str)
+        self.assertGreater(len(body), 0)
+
+    def test_redirect_limit_raises_on_one_too_few(self):
+        """A chain of N redirects fails when redirects=N-1."""
+        with self.assertRaises(Exception):
+            browser.URL("http://httpbin.org/redirect/3").request(redirects=2)
 
 
 if __name__ == "__main__":
