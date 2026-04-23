@@ -20,7 +20,7 @@ class URL:
             self.port = int(port)
         self.path = "/" + url
 
-    def request(self):
+    def request(self, headers={}):
         s = socket.socket(
             family=socket.AF_INET,
             type=socket.SOCK_STREAM,
@@ -32,8 +32,12 @@ class URL:
             ctx = ssl.create_default_context()
             s = ctx.wrap_socket(s, server_hostname=self.host)
 
-        request = "GET {} HTTP/1.0\r\n".format(self.path)
+        request = "GET {} HTTP/1.1\r\n".format(self.path)
         request += "Host: {}\r\n".format(self.host)
+        request += "Connection: close\r\n"
+        request += "User-Agent: CustomBrowser/1.0\r\n"
+        for header, value in headers.items():
+            request += "{}: {}\r\n".format(header, value)
         request += "\r\n"
         s.send(request.encode("utf8"))
 
