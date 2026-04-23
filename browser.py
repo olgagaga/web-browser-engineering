@@ -1,6 +1,8 @@
 import socket
 import ssl
 
+_socket_cache = {}
+
 class URL:
     def __init__(self, url: str):
         if not url:
@@ -41,34 +43,40 @@ class URL:
         elif self.scheme == "view-source":
             return self.inner.request(headers)
 
-        s = socket.socket(
-            family=socket.AF_INET,
-            type=socket.SOCK_STREAM,
-            proto=socket.IPPROTO_TCP,
-        )
-
-        s.connect((self.host, self.port))
-        if self.scheme == "https":
-            ctx = ssl.create_default_context()
-            s = ctx.wrap_socket(s, server_hostname=self.host)
+        cache_key = (self.scheme, self.host, self.port)
+        if cache_key not in _socket_cache:
+            print("Creating new socket for {}://{}:{}".format(self.scheme, self.host, self.port))
+            s = socket.socket(
+                family=socket.AF_INET,
+                type=socket.SOCK_STREAM,
+                proto=socket.IPPROTO_TCP,
+            )
+            s.connect((self.host, self.port))
+            if self.scheme == "https":
+                ctx = ssl.create_default_context()
+                s = ctx.wrap_socket(s, server_hostname=self.host)
+            _socket_cache[cache_key] = s
+        else:
+            print("Reusing socket for {}://{}:{}".format(self.scheme, self.host, self.port))
+        s = _socket_cache[cache_key]
 
         request = "GET {} HTTP/1.1\r\n".format(self.path)
         request += "Host: {}\r\n".format(self.host)
-        request += "Connection: close\r\n"
+        request += "Connection: keep-alive\r\n"
         request += "User-Agent: CustomBrowser/1.0\r\n"
         for header, value in headers.items():
             request += "{}: {}\r\n".format(header, value)
         request += "\r\n"
         s.send(request.encode("utf8"))
 
-        response = s.makefile("r", encoding="utf8", newline="\r\n")
+        response = s.makefile("rb")
 
-        statusline = response.readline()
+        statusline = response.readline().decode("utf8")
         version, status, explanation = statusline.split(" ", 2)
 
         response_headers = {}
         while True:
-            line = response.readline()
+            line = response.readline().decode("utf8")
             if line == "\r\n":
                 break
             header, value = line.split(":", 1)
@@ -77,18 +85,17 @@ class URL:
         assert "content-encoding" not in response_headers
 
         if response_headers.get("transfer-encoding") == "chunked":
-            content = ""
+            body = b""
             while True:
                 size = int(response.readline().strip(), 16)
                 if size == 0:
                     break
-                content += response.read(size)
+                body += response.read(size)
                 response.readline()  # consume trailing \r\n after chunk data
         else:
-            content = response.read()
-        s.close()
+            body = response.read(int(response_headers["content-length"]))
 
-        return content
+        return body.decode("utf8")
 
 def show(body):
     in_tag = False
