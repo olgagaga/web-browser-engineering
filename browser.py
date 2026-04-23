@@ -81,13 +81,29 @@ class URL:
 
 def show(body):
     in_tag = False
+    in_entity = False
+    entity = ""
     for c in body:
         if c == "<":
             in_tag = True
         elif c == ">":
             in_tag = False
         elif not in_tag:
-            print(c, end="")
+            if c == "&":
+                in_entity = True
+                entity += c
+            elif c == ";" and in_entity:
+                in_entity = False
+                entity += c
+                if entity == "&lt;":
+                    print("<", end="")
+                elif entity == "&gt;":
+                    print(">", end="")
+                entity = ""
+            elif in_entity:
+                entity += c
+            elif not in_entity:
+                print(c, end="")
 
 def load(url):
     body = url.request()
