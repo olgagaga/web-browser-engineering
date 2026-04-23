@@ -6,11 +6,10 @@ class URL:
         if not url:
             url = "file:///home/olga/Downloads/test_txt.txt"
 
-        if "://" in url:
-            self.scheme, url = url.split("://", 1)
-        else:
-            self.scheme, url = url.split(":", 1)
-        assert self.scheme in ["http", "https", "file", "data"]
+        self.scheme, url = url.split(":", 1)
+        if url.startswith("//"):
+            url = url[2:]
+        assert self.scheme in ["http", "https", "file", "data", "view-source"]
 
         if self.scheme == "https":
             self.port = 443
@@ -30,6 +29,8 @@ class URL:
             self.path = url
         elif self.scheme == "data":
             self.type, self.data = url.split(",", 1) # type is parsed but not used yet
+        elif self.scheme == "view-source":
+            self.inner = URL(url)
 
     def request(self, headers={}):
         if self.scheme == "file":
@@ -37,6 +38,8 @@ class URL:
                 return f.read()
         elif self.scheme == "data":
             return self.data
+        elif self.scheme == "view-source":
+            return self.inner.request(headers)
 
         s = socket.socket(
             family=socket.AF_INET,
@@ -71,10 +74,18 @@ class URL:
             header, value = line.split(":", 1)
             response_headers[header.casefold()] = value.strip()
 
-        assert "transfer-encoding" not in response_headers
         assert "content-encoding" not in response_headers
 
-        content = response.read()
+        if response_headers.get("transfer-encoding") == "chunked":
+            content = ""
+            while True:
+                size = int(response.readline().strip(), 16)
+                if size == 0:
+                    break
+                content += response.read(size)
+                response.readline()  # consume trailing \r\n after chunk data
+        else:
+            content = response.read()
         s.close()
 
         return content
@@ -107,7 +118,10 @@ def show(body):
 
 def load(url):
     body = url.request()
-    show(body)
+    if url.scheme == "view-source":
+        print(body)
+    else:
+        show(body)
 
 
 if __name__ == "__main__":
