@@ -3,8 +3,11 @@ import ssl
 
 class URL:
     def __init__(self, url: str):
+        if not url:
+            url = "file:///home/olga/Downloads/test_txt.txt"
+
         self.scheme, url = url.split("://", 1)
-        assert self.scheme in ["http", "https"]
+        assert self.scheme in ["http", "https", "file"]
 
         if self.scheme == "https":
             self.port = 443
@@ -14,13 +17,20 @@ class URL:
         if "/" not in url:
             url += "/"
         
-        self.host, url = url.split("/", 1)
-        if ":" in self.host:
-            self.host, port = self.host.split(":", 1)
-            self.port = int(port)
-        self.path = "/" + url
+        if self.scheme in ["http", "https"]:
+            self.host, url = url.split("/", 1)
+            if ":" in self.host:
+                self.host, port = self.host.split(":", 1)
+                self.port = int(port)
+            self.path = "/" + url
+        elif self.scheme == "file":
+            self.path = url
 
     def request(self, headers={}):
+        if self.scheme == "file":
+            with open(self.path, "r", encoding="utf8") as f:
+                return f.read()
+
         s = socket.socket(
             family=socket.AF_INET,
             type=socket.SOCK_STREAM,
@@ -79,5 +89,8 @@ def load(url):
 
 if __name__ == "__main__":
     import sys
-    url = URL(sys.argv[1])
+    if len(sys.argv) < 2:
+        url = URL("file:///home/olga/Downloads/test_txt.txt")
+    else:
+        url = URL(sys.argv[1])
     load(url)
