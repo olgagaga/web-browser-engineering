@@ -6,15 +6,18 @@ class URL:
         if not url:
             url = "file:///home/olga/Downloads/test_txt.txt"
 
-        self.scheme, url = url.split("://", 1)
-        assert self.scheme in ["http", "https", "file"]
+        if "://" in url:
+            self.scheme, url = url.split("://", 1)
+        else:
+            self.scheme, url = url.split(":", 1)
+        assert self.scheme in ["http", "https", "file", "data"]
 
         if self.scheme == "https":
             self.port = 443
         elif self.scheme == "http":
             self.port = 80
 
-        if "/" not in url:
+        if "/" not in url and self.scheme in ["http", "https"]:
             url += "/"
         
         if self.scheme in ["http", "https"]:
@@ -25,11 +28,15 @@ class URL:
             self.path = "/" + url
         elif self.scheme == "file":
             self.path = url
+        elif self.scheme == "data":
+            self.type, self.data = url.split(",", 1) # type is parsed but not used yet
 
     def request(self, headers={}):
         if self.scheme == "file":
             with open(self.path, "r", encoding="utf8") as f:
                 return f.read()
+        elif self.scheme == "data":
+            return self.data
 
         s = socket.socket(
             family=socket.AF_INET,
